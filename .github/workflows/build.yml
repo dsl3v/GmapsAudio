@@ -1,0 +1,24 @@
+name: Build IPA
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      BUNDLE_ID: com.routevoice.personal
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: python3 icon.py && xcodegen generate
+      - name: Test speech order
+        run: xcodebuild test -project RouteVoice.xcodeproj -scheme RouteVoice -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild build -project RouteVoice.xcodeproj -scheme RouteVoice -configuration Release -destination 'generic/platform=iOS' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }}
+          mkdir Payload
+          cp -R dd/Build/Products/Release-iphoneos/RouteVoice.app Payload/
+          zip -r RouteVoice.ipa Payload
+      - run: gh release create build-${{ github.run_number }} RouteVoice.ipa --title "RouteVoice ${{ github.run_number }}" --notes "Unsigned build for SideStore"
